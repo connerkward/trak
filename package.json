@@ -1,6 +1,6 @@
 {
   "name": "@every-time/dingo-track",
-  "version": "1.0.22",
+  "version": "1.0.24",
   "description": "Time tracking application",
   "main": "./out/main/index.js",
   "private": true,
@@ -110,7 +110,7 @@
       "entitlements": "resources/entitlements.mas.plist",
       "entitlementsInherit": "resources/entitlements.mas.inherit.plist",
       "hardenedRuntime": false,
-      "provisioningProfile": "resources/Dingo_Track_Mac_App_Store.provisionprofile",
+      "provisioningProfile": "resources/Dingo_Track_MAS_2027.provisionprofile",
       "mergeASARs": true,
       "extendInfo": {
         "CFBundleName": "Dingo Track",
