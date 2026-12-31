@@ -376,16 +376,19 @@ Apple Root CA
 5. First launch: Right-click → Open (if unsigned) or double-click (if notarized)
 6. Authorize Google Calendar (optional)
 
-### Future: Mac App Store
+### Mac App Store releases
 
-**Would require:**
-- Mac App Store distribution certificate (different from Developer ID)
-- Mac App Store provisioning profile
-- Entitlements files
-- Sandbox compliance (major constraint for menu bar apps)
-- App Store review (1-7 days per release)
+Live in the store since 2025; 1.0.24 was submitted 2026-12-30.
 
-**Current blocker:** Menu bar apps have limited functionality in Mac App Store sandbox.
+1. Raise `version` in `package.json` (each upload needs an unused one).
+2. `npx electron-vite build && node scripts/bundle-mcp-server.js && node scripts/inject-credentials.js`
+3. `npx electron-builder --mac mas --universal -c.npmRebuild=false`
+4. `xcrun altool --validate-app`, then `--upload-app`, on the `.pkg` in `dist-electron/mas-universal/`.
+5. Attach the build and submit in App Store Connect, or through its API.
+
+Needs: the Apple Distribution and Mac Installer certificates in the Keychain, `resources/Dingo_Track_MAS_2027.provisionprofile` (expires 2027-06-18), and in the git-ignored `.env` the Google client values plus `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_B64` (the upload key, base64; Apple allows no second download).
+
+On Node 26, install with `pnpm install --ignore-scripts`; Electron's own unpacking leaves `node_modules/electron/dist` broken, which does not affect packaging.
 
 ---
 
