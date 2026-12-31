@@ -1,8 +1,9 @@
 import type { FocusAction, FocusFinished, FocusSettingsInput, FocusView } from '../../shared/types';
+import { parsePresets } from '../../shared/focusFormat';
 
 // Conner Ward via Sonnet 5.6 2026
-// Focus and break countdowns layered over the task timers. A focus countdown
-// belongs to one task; finishing or pausing it stops that task, so the calendar
+// The task you are on, its optional time limit, and breaks. A limit belongs to one
+// running task; when it runs out or is paused that task stops, so the calendar
 // event covers exactly the time worked.
 
 export interface FocusStore {
@@ -13,43 +14,23 @@ export interface FocusStore {
 export interface FocusTasks {
   getCurrentUserId(): string | null;
   getActiveTimers(): Record<string, string>;
+  getAllTimers(): { name: string; calendarId: string }[];
   startStopTimer(name: string): Promise<unknown>;
-  stopAt(name: string, endTime: Date): Promise<void>;
+  /** Stops and logs a running task; resolves to whether the calendar took it. */
+  stopAt(name: string, endTime: Date): Promise<boolean>;
 }
 
-const IDLE = { phase: 'idle' as const, taskName: null, durationSec: 0, endsAt: null, pausedRemainingSec: null };
+const IDLE = { phase: 'idle' as const, taskName: null, durationSec: 0, endsAt: null, pausedRemainingSec: null, logged: null };
 
 const DEFAULTS: FocusView = {
   ...IDLE,
-  selectedSec: 0,
   focusPresets: [25 * 60, 50 * 60, 90 * 60],
   breakPresets: [5 * 60, 15 * 60],
   sound: true
 };
 
-/** "25, 5m, 30s" -> seconds. Bare numbers are minutes. Returns null if any entry is invalid. */
-export function parsePresets(text: string): number[] | null {
-  const entries = text.split(/[,\s]+/).filter(Boolean);
-  const seconds: number[] = [];
-  for (const entry of entries) {
-    const match = /^(\d+)([ms]?)$/i.exec(entry);
-    const value = match ? Number(match[1]) * (match[2].toLowerCase() === 's' ? 1 : 60) : 0;
-    if (value <= 0) return null;
-    if (!seconds.includes(value)) seconds.push(value);
-  }
-  return seconds.length ? seconds : null;
-}
-
-export function formatClock(totalSec: number): string {
-  const sec = Math.max(0, Math.floor(totalSec));
-  const h = Math.floor(sec / 3600);
-  const mm = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
-  const ss = String(sec % 60).padStart(2, '0');
-  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
-}
-
 export class FocusService {
-  constructor(private store: FocusStore, private tasks: FocusTasks) {}
+  constructor(private store: FocusStore, private tasks: FocusTasks, private onChange: () => void = () => {}) {}
 
   get(): FocusView {
     return { ...DEFAULTS, ...this.store.get<Partial<FocusView>>('focus', {}) };
@@ -57,38 +38,75 @@ export class FocusService {
 
   private update(patch: Partial<FocusView>): void {
     this.store.set('focus', { ...this.get(), ...patch });
+    this.onChange();
   }
 
-  private begin(phase: 'focus' | 'break', taskName: string | null, durationSec: number, now: number): void {
-    this.update({ phase, taskName, durationSec, endsAt: now + durationSec * 1000, pausedRemainingSec: null });
+  /** The task shown at the top: the limited one, else the most recently started. */
+  current(): { name: string; start: number } | null {
+    const active = this.tasks.getActiveTimers();
+    const { taskName } = this.get();
+    if (taskName && taskName in active) return { name: taskName, start: Date.parse(active[taskName]) };
+    const newest = Object.entries(active).sort((a, b) => Date.parse(b[1]) - Date.parse(a[1]))[0];
+    return newest ? { name: newest[0], start: Date.parse(newest[1]) } : null;
   }
 
-  /** A task was started from the app: run the selected countdown on it. */
-  taskStarted(name: string, now = Date.now()): void {
-    const { selectedSec } = this.get();
-    if (selectedSec > 0) this.begin('focus', name, selectedSec, now);
-    else this.update(IDLE);
+  /** Start a task. Whatever was running is stopped and logged: one task at a time. */
+  async start(name: string, now = Date.now()): Promise<void> {
+    const running = Object.keys(this.tasks.getActiveTimers());
+    if (running.includes(name)) return;
+    // Not awaited: the calendar write must not delay the start. stopAt reports its own errors.
+    running.forEach(other => { void this.tasks.stopAt(other, new Date(now)); });
+    await this.tasks.startStopTimer(name);
+    this.update(IDLE);
+  }
+
+  /** Stop a task, log it, and leave a summary on screen. */
+  private async finish(name: string, endTime: number, start: number): Promise<void> {
+    const { endsAt, durationSec } = this.get();
+    const worked = endsAt !== null ? durationSec - (endsAt - endTime) / 1000 : (endTime - start) / 1000;
+    const logged = {
+      taskName: name,
+      calendarId: this.tasks.getAllTimers().find(t => t.name === name)?.calendarId ?? '',
+      minutes: Math.max(1, Math.round(worked / 60)),
+      limitSec: endsAt !== null ? durationSec : 0,
+      status: 'saving' as const,
+      at: endTime
+    };
+    const saving = this.tasks.stopAt(name, new Date(endTime));
+    this.update({ ...IDLE, phase: 'done', logged });
+    const saved = await saving;
+    // The user may have moved on while the calendar was answering.
+    if (this.get().logged?.at === endTime) this.update({ logged: { ...logged, status: saved ? 'saved' : 'failed' } });
   }
 
   async act(action: FocusAction, seconds = 0, now = Date.now()): Promise<void> {
     const state = this.get();
-    const running = state.endsAt !== null;
-    const taskActive = !!state.taskName && state.taskName in this.tasks.getActiveTimers();
+    const task = this.current();
 
-    if (action === 'select') {
-      this.update({ selectedSec: seconds });
+    if (action === 'limit' && task && seconds > 0) {
+      this.update({ ...IDLE, phase: 'focus', taskName: task.name, durationSec: seconds, endsAt: Math.max(task.start + seconds * 1000, now + 1000) });
     } else if (action === 'break') {
-      this.begin('break', null, seconds, now);
-    } else if (action === 'pause' && running) {
+      this.update({ ...IDLE, phase: 'break', durationSec: seconds, endsAt: now + seconds * 1000 });
+    } else if (action === 'pause' && state.endsAt !== null) {
       // State first: a tick during the calendar write must see a paused countdown.
-      this.update({ endsAt: null, pausedRemainingSec: Math.max(1, Math.ceil((state.endsAt! - now) / 1000)) });
-      if (state.phase === 'focus' && taskActive) await this.tasks.startStopTimer(state.taskName!);
+      this.update({ endsAt: null, pausedRemainingSec: Math.max(1, Math.ceil((state.endsAt - now) / 1000)) });
+      if (state.phase === 'focus' && task) await this.tasks.stopAt(state.taskName!, new Date(now));
     } else if (action === 'resume' && state.pausedRemainingSec !== null) {
-      if (state.phase === 'focus' && !taskActive) await this.tasks.startStopTimer(state.taskName!);
+      if (state.phase === 'focus') {
+        const exists = this.tasks.getAllTimers().some(t => t.name === state.taskName);
+        if (!exists) return this.update(IDLE);
+        if (!(state.taskName! in this.tasks.getActiveTimers())) await this.tasks.startStopTimer(state.taskName!);
+      }
       this.update({ endsAt: now + state.pausedRemainingSec * 1000, pausedRemainingSec: null });
     } else if (action === 'stop') {
+      if (state.phase !== 'break' && task) await this.finish(task.name, now, task.start);
+      else this.update(IDLE);
+    } else if (action === 'again' && state.logged) {
+      const { taskName, limitSec } = state.logged;
+      await this.start(taskName, now);
+      if (limitSec) await this.act('limit', limitSec, now);
+    } else if (action === 'dismiss') {
       this.update(IDLE);
-      if (state.phase === 'focus' && taskActive) await this.tasks.startStopTimer(state.taskName!);
     }
   }
 
@@ -97,11 +115,11 @@ export class FocusService {
     // Without a user the task list is empty, which would look like "task stopped".
     if (!this.tasks.getCurrentUserId()) return null;
 
-    const state = this.get();
-    if (state.endsAt === null) return null;
-    const { phase, taskName, endsAt } = state;
+    const { phase, taskName, endsAt } = this.get();
+    if (endsAt === null) return null;
+    const start = taskName ? this.tasks.getActiveTimers()[taskName] : undefined;
 
-    if (phase === 'focus' && !(taskName! in this.tasks.getActiveTimers())) {
+    if (phase === 'focus' && !start) {
       this.update(IDLE);
       return null;
     }
@@ -111,9 +129,8 @@ export class FocusService {
       this.update(IDLE);
       return { phase: 'break', taskName: null };
     }
-    this.update({ ...IDLE, phase: 'done', taskName });
     // endsAt, not now: the Mac may have slept or the app may have been closed.
-    await this.tasks.stopAt(taskName!, new Date(endsAt));
+    await this.finish(taskName!, endsAt, Date.parse(start!));
     return { phase: 'focus', taskName };
   }
 
@@ -121,22 +138,19 @@ export class FocusService {
     const focusPresets = parsePresets(input.focus);
     const breakPresets = parsePresets(input.breaks);
     if (!focusPresets || !breakPresets) return false;
-    const { selectedSec } = this.get();
-    this.update({
-      focusPresets,
-      breakPresets,
-      sound: input.sound,
-      selectedSec: focusPresets.includes(selectedSec) ? selectedSec : 0
-    });
+    this.update({ focusPresets, breakPresets, sound: input.sound });
     return true;
   }
 
-  /** Menu bar text: countdown, else elapsed time of the newest task, else nothing. */
-  title(now = Date.now()): string {
-    const { endsAt, pausedRemainingSec } = this.get();
-    if (endsAt !== null) return formatClock(Math.ceil((endsAt - now) / 1000));
-    if (pausedRemainingSec !== null) return `‖ ${formatClock(pausedRemainingSec)}`;
-    const starts = Object.values(this.tasks.getActiveTimers()).map(start => Date.parse(start));
-    return starts.length ? formatClock((now - Math.max(...starts)) / 1000) : '';
+  /** Menu bar: minutes, plus how much of the limit is left (null = no limit, show the dog). */
+  trayView(now = Date.now()): { text: string; left: number | null } {
+    const { endsAt, pausedRemainingSec, durationSec } = this.get();
+    if (pausedRemainingSec !== null) return { text: 'Paused', left: pausedRemainingSec / durationSec };
+    if (endsAt !== null) {
+      const sec = Math.max(0, Math.ceil((endsAt - now) / 1000));
+      return { text: sec < 60 ? `${sec}s` : `${Math.ceil(sec / 60)}m`, left: Math.min(1, sec / durationSec) };
+    }
+    const task = this.current();
+    return { text: task ? `${Math.max(0, Math.floor((now - task.start) / 60000))}m` : '', left: null };
   }
 }

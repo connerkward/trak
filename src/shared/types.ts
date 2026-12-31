@@ -73,7 +73,7 @@ export interface ITimerService {
   isTimerActive(name: string): boolean;
   getTimerStartTime(name: string): Date | null;
 } 
-export type FocusAction = 'select' | 'pause' | 'resume' | 'stop' | 'break';
+export type FocusAction = 'limit' | 'pause' | 'resume' | 'stop' | 'break' | 'again' | 'dismiss';
 
 export interface FocusView {
   phase: 'idle' | 'focus' | 'break' | 'done';
@@ -81,7 +81,14 @@ export interface FocusView {
   durationSec: number;
   endsAt: number | null; // epoch ms while counting down
   pausedRemainingSec: number | null;
-  selectedSec: number; // focus length for the next start, 0 = off
+  logged: {
+    taskName: string;
+    calendarId: string;
+    minutes: number;
+    limitSec: number; // 0 = ran without a limit
+    status: 'saving' | 'saved' | 'failed';
+    at: number;
+  } | null; // summary of the task that just ended
   focusPresets: number[];
   breakPresets: number[];
   sound: boolean;

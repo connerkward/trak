@@ -23,8 +23,8 @@ A Mac menu bar app for time tracking with Google Calendar integration.
 - **Menu Bar Integration**: Lives in your Mac menu bar for quick access
 - **Google Calendar Sync**: Automatically creates calendar events when timers are stopped
 - **Persistent Timers**: Timers continue running even if the app is closed or computer is shut down
-- **Multiple Timers**: Create and manage multiple named timers
-- **Focus Intervals**: Countdown in the menu bar on a task; the task stops and is logged when time is up, with break countdowns in between
+- **One task at a time**: Starting a task logs the one before it
+- **Time limits and breaks**: Give a running task a limit; a ring in the menu bar empties, and the task stops and is logged when time is up
 - **Calendar Selection**: Choose which Google Calendar to create events in
 - **Settings Management**: Configure timers and calendar visibility
 - **Claude Desktop Integration**: Connect with Claude Desktop for natural language timer control

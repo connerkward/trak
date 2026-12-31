@@ -11,6 +11,7 @@ export class GoogleCalendarServiceSimple {
   private clientId: string;
   private clientSecret: string;
   private authSuccessCallback?: () => void;
+  private authFailureCallback?: (message: string) => void;
   private redirectPort: number = 0; // Dynamic port
   private currentAuthServer: http.Server | null = null; // Reference to current OAuth server for cancellation
   private currentAuthCodeReject: ((error: Error) => void) | null = null; // Promise rejector for cancellation
@@ -307,6 +308,10 @@ export class GoogleCalendarServiceSimple {
   }
 
   // Set auth success callback
+  setAuthFailureCallback(callback: (message: string) => void): void {
+    this.authFailureCallback = callback;
+  }
+
   setAuthSuccessCallback(callback: () => void): void {
     this.authSuccessCallback = callback;
   }
@@ -551,6 +556,8 @@ export class GoogleCalendarServiceSimple {
           }
         } catch (error) {
           console.error('Error during OAuth token exchange:', error);
+          await this.logout(); // half-finished sign-in: don't look connected
+          this.authFailureCallback?.('Google did not give calendar access. Try again and allow both permissions.');
           // Server close is handled in the response callback, no need to close here
         }
       }).catch((error) => {
@@ -561,6 +568,7 @@ export class GoogleCalendarServiceSimple {
         // Only log if not a cancellation
         if (error.message !== 'OAuth flow cancelled by user') {
           console.error('OAuth error:', error);
+          this.authFailureCallback?.('Sign-in did not finish. Try again.');
         }
         // Server close is handled in the response callback, no need to close here
       });

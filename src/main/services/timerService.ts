@@ -9,6 +9,7 @@ export class TimerService {
   private activeTimers: Map<string, ActiveTimer> = new Map();
   private autoSaveInterval: NodeJS.Timeout | null = null;
   private currentUserId: string | null = null;
+  private failedSaves: Set<string> = new Set();
 
   constructor(googleCalendarService: GoogleCalendarServiceSimple) {
     this.store = new SimpleStore({ name: 'dingo-track-timers' });
@@ -212,9 +213,11 @@ export class TimerService {
     }
   }
 
-  /** Stop a running task as of a given moment (a focus countdown that ran out). */
-  async stopAt(name: string, endTime: Date): Promise<void> {
-    if (this.activeTimers.has(name)) await this.stopTimer(name, endTime);
+  /** Stop a running task as of a given moment. Resolves to whether the calendar took it. */
+  async stopAt(name: string, endTime: Date): Promise<boolean> {
+    if (!this.activeTimers.has(name)) return false;
+    await this.stopTimer(name, endTime);
+    return !this.failedSaves.delete(name);
   }
 
   private async stopTimer(name: string, stoppedAt: Date = new Date()): Promise<number> {
@@ -279,6 +282,7 @@ export class TimerService {
         });
       } catch (error) {
         console.error('Error creating calendar event:', error);
+        this.failedSaves.add(name);
         const errorMessage = error instanceof Error ? error.message : String(error);
         
         // Show error dialog to user

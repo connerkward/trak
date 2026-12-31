@@ -22,10 +22,12 @@ export interface ElectronAPI {
   saveTimer: (name: string, calendarId: string) => Promise<Timer>;
   renameTimer: (oldName: string, newName: string, calendarId: string) => Promise<Timer>;
   deleteTimer: (name: string) => Promise<boolean>;
-  startStopTimer: (name: string) => Promise<{ action: 'started' | 'stopped'; startTime?: Date; duration?: number }>;
+  startStopTimer: (name: string) => Promise<void>;
   
   // Focus methods
-  getFocus: () => Promise<FocusView>;
+  getFocus: () => Promise<FocusView & { current: { name: string; start: number } | null }>;
+  isConnected: () => Promise<boolean>;
+  onOAuthFailed: (callback: (event: IpcRendererEvent, message: string) => void) => void;
   focusAction: (action: FocusAction, seconds?: number) => Promise<void>;
   saveFocusSettings: (input: FocusSettingsInput) => Promise<boolean>;
 
@@ -69,6 +71,8 @@ const electronAPI: ElectronAPI = {
   
   // Focus methods
   getFocus: () => ipcRenderer.invoke('get-focus'),
+  isConnected: () => ipcRenderer.invoke('is-connected'),
+  onOAuthFailed: (callback) => { ipcRenderer.on('oauth-failed', callback); },
   focusAction: (action: FocusAction, seconds?: number) => ipcRenderer.invoke('focus-action', action, seconds),
   saveFocusSettings: (input: FocusSettingsInput) => ipcRenderer.invoke('save-focus-settings', input),
 

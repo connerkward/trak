@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="author" content="Conner Ward via Fable 5.2 2026"><title>Dingo Track UX pass</title>
+<style>
+:root{--bg:#f4f4f2;--ink:#1d1d1f;--mut:#6e6e73;--line:#dcdcd8;--pop:#fff;--hov:#f3f3f5;--blue:#0a6cff;--red:#d93025;--desk:#c9d3df}
+@media(prefers-color-scheme:dark){:root{--bg:#161617;--ink:#f2f2f3;--mut:#a0a0a6;--line:#3a3a3d;--pop:#2b2b2e;--hov:#38383c;--blue:#4a9bff;--red:#ff6b60;--desk:#252c36}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,sans-serif;padding-bottom:150px;overflow-x:clip}
+main{max-width:1060px;margin:auto;padding:24px 16px}h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:0 0 6px}p{margin:0 0 12px;max-width:65ch}.mut{color:var(--mut)}
+section{padding:28px 0;border-top:1px solid var(--line)}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+.two{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px}@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+.desk{background:var(--desk);border-radius:10px;overflow:hidden;padding-bottom:20px;min-height:440px}
+.bar{height:28px;background:rgba(0,0,0,.78);color:#fff;display:flex;justify-content:flex-end;align-items:center;gap:14px;padding:0 12px;font-size:13px}
+.tray{display:flex;align-items:center;gap:5px;background:none;border:0;color:#fff;padding:2px 6px;border-radius:4px;font-size:13px;font-variant-numeric:tabular-nums}.tray:hover{background:#ffffff30}
+.dog{width:17px;height:17px;background:currentColor;-webkit-mask:url(dingo.svg) center/contain no-repeat;mask:url(dingo.svg) center/contain no-repeat}
+.ring{width:15px;height:15px;border-radius:50%;-webkit-mask:radial-gradient(circle,transparent 4px,#000 4.6px);mask:radial-gradient(circle,transparent 4px,#000 4.6px)}
+.pop{width:300px;max-width:calc(100% - 24px);margin:8px 12px 0 auto;background:var(--pop);border-radius:10px;box-shadow:0 8px 28px #0004;font-size:13px;overflow:hidden}
+.pop button{font-size:12px}.pad{padding:14px}.row{display:flex;align-items:center;gap:10px;padding:9px 14px;width:100%;background:none;border:0;text-align:left}.row:hover{background:var(--hov)}.grow{flex:1;min-width:0}.row b{font-weight:500;font-size:13px;display:block}small{color:var(--mut);font-size:11px}
+.go{width:26px;height:26px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--blue);font-size:10px}
+.now{background:var(--hov)}.clock{font-size:34px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.5px;line-height:1.15}.track{height:4px;background:var(--line);border-radius:2px;margin:8px 0 10px;overflow:hidden}.track i{display:block;height:100%;background:var(--blue)}
+.btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.b{border:1px solid var(--line);background:var(--pop);border-radius:6px;padding:5px 10px}.b:hover{border-color:var(--mut)}.pri{background:var(--blue);border-color:var(--blue);color:#fff}@media(prefers-color-scheme:dark){.pri{color:#071a33}}.stop{color:var(--red)}
+.foot{border-top:1px solid var(--line);display:flex;justify-content:space-between;padding:6px 10px}.foot button{background:none;border:0;color:var(--mut);padding:4px}
+.add{border-top:1px solid var(--line);padding:8px 14px;display:flex;gap:6px}.add input{flex:1;min-width:0;border:0;background:none;outline-offset:3px}.add select{border:0;background:none;color:var(--mut);max-width:84px;font-size:12px}
+.pick{display:block;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 8px;cursor:pointer;background:var(--pop)}.pick:has(:checked){border-color:var(--blue);outline:1px solid var(--blue)}.pick span{display:block;color:var(--mut);font-size:13px;margin-left:22px}
+.note{width:100%;min-height:62px;border:1px solid var(--line);border-radius:8px;background:var(--pop);padding:9px;margin-top:8px;resize:vertical}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin:14px 0}.flow .pop{width:100%;max-width:none;margin:0 0 8px;min-height:225px}.center{text-align:center}.center .dog{width:38px;height:38px;margin:8px auto 10px;color:var(--blue)}
+.set{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--line)}.tabs{display:flex;gap:4px;padding:10px 14px;flex-wrap:wrap}.tabs button{border:0;background:none;padding:5px 9px;border-radius:6px}.tabs .on{background:var(--hov);font-weight:600}
+.send{position:fixed;inset:auto 0 0;background:var(--pop);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));z-index:5}.send div{max-width:1060px;margin:auto;display:flex;gap:10px;align-items:flex-end}.send textarea{margin:0;min-height:44px;height:44px}.send button{padding:10px 20px;font-weight:600;border-radius:8px}
+#st{font-size:12px;min-height:16px;display:block}
+</style></head><body><main>
+<h1>Dingo Track UX pass</h1><p class="mut">Mockups only; the app has not changed. Click around, write notes where something is off, then press Send.</p>
+
+<section class="two"><div><div class="desk"><div class="bar"><button class="tray" id="tray"></button><span>Wed 7:41</span></div><div class="pop" id="pop"></div></div>
+<div class="btns" style="margin-top:10px"><button class="b" id="fast">Speed up time: off</button><button class="b" id="reset">Start over</button></div></div>
+<div><h2>1. The main window</h2><p>The task you're on sits at the top with one big clock. The separate Focus row is gone: a time limit now belongs to the task it applies to.</p>
+<b>How should a time limit be set?</b>
+<label class="pick"><input type="radio" name="Q1" value="Start first, add a limit to the running task" checked> Start first, then add a limit <small>recommended</small><span>One click starts a task. 25 / 50 / 90 appear under the running clock if you want them.</span></label>
+<label class="pick"><input type="radio" name="Q1" value="Choose the length while starting"> Choose the length as you start<span>Clicking a task opens No limit / 25 / 50 / 90. Always one more click.</span></label>
+<b>What should the menu bar show while a task runs?</b>
+<label class="pick"><input type="radio" name="Q2" value="Ring and minutes" checked> Ring and minutes <small>recommended</small><span>With a limit: a ring that empties and "18m" left. Without: the dog and minutes so far. Seconds only in the last minute.</span></label>
+<label class="pick"><input type="radio" name="Q2" value="Task name and clock"> Task name and clock<span>"Chores 18:24". Clearest, but takes the most menu bar space.</span></label>
+<label class="pick"><input type="radio" name="Q2" value="Dog icon only"> Dog icon only<span>No numbers. The time is in the window.</span></label>
+<textarea class="note" data-q="Q3" data-t="Main window" aria-label="Notes on the main window" placeholder="Notes on the main window and menu bar"></textarea></div></section>
+
+<section><h2>2. Install and first connection</h2><p>The window stays open, moves on by itself once Google says yes, and never asks you to paste a code.</p>
+<div class="flow">
+<div><div class="pop center pad"><b>Drag to install</b><div style="display:flex;justify-content:center;align-items:center;gap:18px;margin:34px 0"><img src="icon.png" width="64" alt="Dingo Track"><span style="font-size:24px">→</span><span class="b" style="padding:20px 10px">Applications</span></div><small>Website download. The App Store installs directly.</small></div><b>Install</b></div>
+<div><div class="pop center pad"><div class="dog"></div><b>Track time into your calendar</b><p class="mut" style="margin:6px 0 16px">Start a task. When you stop, it becomes a calendar event.</p><button class="b pri">Connect Google Calendar</button></div><b>First open</b><p class="mut">Opens by itself under the menu bar icon, so you can find it.</p></div>
+<div><div class="pop center pad"><div class="dog"></div><b>Finish signing in with Google</b><p class="mut" style="margin:6px 0 16px">This window updates when you're done.</p><button class="b">Cancel</button></div><b>Waiting</b><p class="mut">Replaces the "paste authorization code" screen.</p></div>
+<div><div class="pop pad"><b>Connected. What are you working on?</b><input class="note" style="min-height:0" value="Deep work" aria-label="First task"><p style="margin:10px 0">Save to <select class="b"><option>Work</option><option>Personal</option></select></p><label style="display:block;margin-bottom:12px"><input type="checkbox"> Open when I log in</label><button class="b pri">Start first task</button></div><b>Connected</b><p class="mut">Goes straight to a running task instead of an empty list.</p></div>
+</div><textarea class="note" data-q="Q4" data-t="Install and connection" aria-label="Notes on install and connection" placeholder="Notes on install and connecting"></textarea></section>
+
+<section class="two"><div class="pop" style="width:100%;max-width:none;margin:0;align-self:start"><div class="tabs" id="tabs"></div><div id="set"></div></div>
+<div><h2>3. Settings</h2><p>One long scroll becomes three tabs. Changes save as you make them. Adding a task lives in the main window only, and success pop-ups are gone.</p>
+<textarea class="note" data-q="Q5" data-t="Settings" aria-label="Notes on settings" placeholder="Notes on settings"></textarea></div></section>
+</main>
+<div class="send"><div><textarea class="note" id="free" aria-label="Anything else" placeholder="Anything else"></textarea><button class="b pri" id="send">Send</button></div><div><span id="st" role="status"></span></div></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+let tasks,s,fast=false,cal='Work';
+const val=q=>$(`input[name=${q}]:checked`).value;
+function reset(){tasks=[['Chores','Personal'],['Client meeting','Work'],['Gym','Training'],['Study Chinese','Personal']];s={on:null,t:0,lim:0,paused:false,brk:false,done:null,open:null};draw()}
+const clk=n=>{n=Math.max(0,Math.floor(n));const h=Math.floor(n/3600),m=Math.floor(n%3600/60),x=String(n%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+function tray(){const m=val('Q2'),dog='<span class="dog"></span>',act=s.on!==null||s.brk,left=s.lim-s.t,n=s.lim?left:s.t,name=s.brk?'Break':act?tasks[s.on][0]:'';
+ const mins=s.lim&&left<60?Math.ceil(left)+'s':(s.lim?Math.ceil(n/60):Math.floor(n/60))+'m';let h=dog;
+ if(act&&m.startsWith('Ring'))h=(s.lim?`<span class="ring" style="background:conic-gradient(#fff ${left/s.lim*360}deg,#ffffff40 0)"></span>`:dog)+(s.paused?'Paused':mins);
+ if(act&&m.startsWith('Task'))h=dog+esc(name)+' '+(s.paused?'paused':clk(n));$('#tray').innerHTML=h;$('#tray').setAttribute('aria-label','Dingo Track '+name)}
+function draw(){tray();let h='';const act=s.on!==null||s.brk;
+ if(act){const left=s.lim-s.t;h+=`<div class="now pad"><b>${s.brk?'Break':esc(tasks[s.on][0])}</b> <small>${s.brk?'not logged':esc(tasks[s.on][1])}</small><div class="clock" id="ck">${clk(s.lim?left:s.t)}</div><small>${s.paused?'Paused':s.lim?'left of '+s.lim/60+' min':'so far'}</small>${s.lim?`<div class="track"><i id="pg" style="width:${s.t/s.lim*100}%"></i></div>`:'<div style="height:10px"></div>'}<div class="btns"><button class="b stop" data-a="stop">${s.brk?'End break':'Stop and log'}</button>${s.lim?`<button class="b" data-a="pause">${s.paused?'Resume':'Pause'}</button>`:''}</div>${!s.lim&&!s.brk?`<div class="btns" style="margin-top:10px"><small>Stop after</small>${[25,50,90].map(n=>`<button class="b" data-a="lim" data-n="${n}">${n} min</button>`).join('')}</div>`:''}</div>`}
+ else if(s.done)h+=`<div class="now pad"><b>${esc(s.done[0])}: ${s.done[2]} min logged</b><br><small>Saved to ${esc(s.done[1])}</small><div class="btns" style="margin-top:10px"><button class="b pri" data-a="brk" data-n="5">5 min break</button><button class="b" data-a="again">Keep going</button><button class="b" data-a="x">Done</button></div></div>`;
+ tasks.forEach((t,i)=>{if(i===s.on)return;h+=`<button class="row" data-a="start" data-i="${i}"><span class="grow"><b>${esc(t[0])}</b><small>${esc(t[1])}</small></span><span class="go">▶</span></button>`;if(s.open===i)h+=`<div class="btns" style="padding:2px 14px 10px">${[0,25,50,90].map(n=>`<button class="b" data-a="begin" data-i="${i}" data-n="${n}">${n?n+' min':'No limit'}</button>`).join('')}</div>`});
+ h+=`<form class="add"><input name="n" placeholder="New task, Enter to start" aria-label="New task"><select aria-label="Calendar">${['Work','Personal','Training'].map(c=>`<option ${c===cal?'selected':''}>${c}</option>`).join('')}</select></form><div class="foot"><button>Settings</button><button>Quit</button></div>`;
+ $('#pop').innerHTML=h}
+function begin(i,n){Object.assign(s,{on:i,t:0,lim:n*60,paused:false,brk:false,done:null,open:null});draw()}
+function stop(){if(s.on!==null){const t=tasks[s.on];s.done=[...t,Math.max(1,Math.round(s.t/60)),s.on,s.lim/60]}Object.assign(s,{on:null,brk:false,t:0,lim:0,paused:false});draw()}
+$('#pop').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,i=+b.dataset.i,n=+b.dataset.n;
+ if(a==='start'){if(val('Q1').startsWith('Start'))begin(i,0);else{s.open=s.open===i?null:i;draw()}}
+ if(a==='begin')begin(i,n);if(a==='stop')stop();if(a==='pause'){s.paused=!s.paused;draw()}if(a==='lim'){s.lim=Math.max(n*60,s.t+60);draw()}
+ if(a==='brk'){Object.assign(s,{brk:true,done:null,t:0,lim:n*60});draw()}if(a==='again')begin(s.done[3],s.done[4]);if(a==='x'){s.done=null;draw()}};
+$('#pop').onsubmit=e=>{e.preventDefault();const v=e.target.n.value.trim();cal=e.target.querySelector('select').value;if(v){tasks.unshift([v,cal]);begin(0,0)}};
+$('#tray').onclick=()=>$('#pop').hidden=!$('#pop').hidden;$('#reset').onclick=reset;$('#fast').onclick=e=>{fast=!fast;e.target.textContent='Speed up time: '+(fast?'on':'off')};
+document.querySelectorAll('[name=Q1],[name=Q2]').forEach(r=>r.onchange=()=>{s.open=null;draw()});
+setInterval(()=>{if((s.on===null&&!s.brk)||s.paused)return;s.t+=fast?60:1;if(s.lim&&s.t>=s.lim){s.t=s.lim;return stop()}tray();const n=s.lim?s.lim-s.t:s.t;$('#ck').textContent=clk(n);if($('#pg'))$('#pg').style.width=s.t/s.lim*100+'%'},1000);
+const T={General:[['Open when I log in','<input type="checkbox" checked aria-label="Open when I log in">'],['Show in Dock','<input type="checkbox" aria-label="Show in Dock">'],['Time limits','<input class="b" style="width:110px" value="25, 50, 90" aria-label="Time limits">'],['Break lengths','<input class="b" style="width:110px" value="5, 15" aria-label="Break lengths">'],['Sound when time is up','<input type="checkbox" checked aria-label="Sound">']],Tasks:[['Chores <small>Personal</small>','<button class="b">Edit</button>'],['Client meeting <small>Work</small>','<button class="b">Edit</button>'],['Gym <small>Training</small>','<button class="b">Edit</button>']],Accounts:[['Google Calendar<br><small>Connected, 4 calendars</small>','<button class="b">Disconnect</button>'],['Calendars to show','<button class="b">Choose</button>'],['Claude Desktop<br><small>Start and stop tasks by asking Claude</small>','<button class="b">Connect</button>']]};
+function tab(k){$('#tabs').innerHTML=Object.keys(T).map(x=>`<button class="${x===k?'on':''}">${x}</button>`).join('');$('#set').innerHTML=T[k].map(r=>`<div class="set"><span>${r[0]}</span>${r[1]}</div>`).join('')}
+$('#tabs').onclick=e=>{if(e.target.tagName==='BUTTON')tab(e.target.textContent)};
+$('#send').onclick=async()=>{const a={};['Q1','Q2'].forEach(q=>a[q]={verdict:val(q)});document.querySelectorAll('[data-q]').forEach(t=>a[t.dataset.q]={title:t.dataset.t,note:t.value});
+ $('#st').textContent='Sending';try{const r=await fetch('/answers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({answers:a,freeform:$('#free').value})});if(!r.ok)throw 0;$('#st').textContent='Sent. You can keep adding notes and send again.'}catch{$('#st').textContent='Not sent. Your notes are still here; try again.'}};
+reset();tab('General');
+</script></body></html>

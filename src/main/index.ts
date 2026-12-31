@@ -6,7 +6,8 @@ import * as path from 'path';
 import { exec } from 'child_process';
 import { GoogleCalendarServiceSimple } from './services/GoogleCalendarService';
 import { TimerService } from './services/timerService';
-import { FocusService, formatClock } from './services/focusService';
+import { FocusService } from './services/focusService';
+import { presetLabel } from '../shared/focusFormat';
 import { SimpleStore } from './services/StorageService';
 import type { FocusAction, FocusSettingsInput } from '../shared/types';
 import { serviceContainer, SERVICE_TOKENS } from './utils/ServiceContainer';
@@ -70,7 +71,8 @@ let googleCalendarService: GoogleCalendarServiceSimple;
 let timerService: TimerService;
 let focusService: FocusService;
 let focusInterval: NodeJS.Timeout | null = null;
-let trayTitle = '';
+let trayKey = '';
+let prefs: SimpleStore;
 
 // Storage file watcher for MCP changes
 let storageWatcher: fs.FSWatcher | null = null;
@@ -241,12 +243,21 @@ async function initializeServices() {
     googleCalendarService = serviceContainer.get<GoogleCalendarServiceSimple>(SERVICE_TOKENS.GoogleCalendarService);
     timerService = serviceContainer.get<TimerService>(SERVICE_TOKENS.TimerService);
     
-    focusService = new FocusService(new SimpleStore({ name: 'dingo-track-focus' }), timerService);
+    focusService = new FocusService(new SimpleStore({ name: 'dingo-track-focus' }), timerService, () => {
+      notifyAllWindows('data-changed');
+      updateTray();
+    });
+    googleCalendarService.setAuthFailureCallback((message) => {
+      authFlowActive = false;
+      BrowserWindow.getAllWindows().forEach(w => w.webContents.send('oauth-failed', message));
+      showMainWindow();
+    });
 
     // Set up auth success callback to notify all windows
     googleCalendarService.setAuthSuccessCallback(() => {
       console.log('🔐 Auth success callback triggered - setting timer service user and notifying all windows');
       
+      authFlowActive = false;
       // IMMEDIATELY set the timer service user to prevent race condition
       const currentUserId = googleCalendarService.getCurrentUserId();
       if (currentUserId) {
@@ -315,30 +326,58 @@ async function initializeServices() {
   }
 }
 
-function updateTrayTitle() {
+// A ring that empties as the limit runs down, drawn as a template image so macOS tints it.
+const ringImages = new Map<number, Electron.NativeImage>();
+const RING_STEPS = 60; // one per 6 degrees, like minute marks
+function ringImage(left: number): Electron.NativeImage {
+  const step = Math.ceil(left * RING_STEPS);
+  const cached = ringImages.get(step);
+  if (cached) return cached;
+  const size = 36; // 18pt at 2x, the height of a menu bar icon
+  const pixels = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const dx = x + 0.5 - size / 2, dy = y + 0.5 - size / 2, r = Math.hypot(dx, dy);
+    const edge = Math.min(1, Math.max(0, 14 - r)) * Math.min(1, Math.max(0, r - 9));
+    const angle = (Math.atan2(dx, -dy) / (2 * Math.PI) + 1) % 1; // clockwise from the top
+    pixels[(y * size + x) * 4 + 3] = Math.round(255 * edge * (angle < step / RING_STEPS ? 1 : 0.3));
+  }
+  const image = nativeImage.createFromBitmap(pixels, { width: size, height: size, scaleFactor: 2 });
+  image.setTemplateImage(true);
+  ringImages.set(step, image);
+  return image;
+}
+
+function trayIconPath() {
+  return path.join(__dirname, '../../assets', process.platform === 'darwin' ? 'tray-iconTemplate.png' : 'tray-icon.png');
+}
+
+function updateTray() {
   if (!tray || tray.isDestroyed()) return;
-  const title = focusService.title();
-  const text = title ? ` ${title}` : '';
-  if (text === trayTitle) return;
-  trayTitle = text;
-  tray.setTitle(text, { fontType: 'monospacedDigit' });
+  const { text, left } = focusService.trayView();
+  const icon = left === null ? 'dog' : String(Math.ceil(left * RING_STEPS));
+  if (trayKey === `${icon} ${text}`) return;
+  trayKey = `${icon} ${text}`;
+  tray.setImage(left === null ? trayIconPath() : ringImage(left));
+  tray.setTitle(text ? ` ${text}` : '', { fontType: 'monospacedDigit' });
+  tray.setToolTip(focusService.current()?.name ?? 'Dingo Track');
 }
 
 // Once a second (the clock's resolution): finish countdowns and redraw the menu bar.
 // It reads state, so it covers starts and stops from the popover, menu and MCP alike.
 async function focusTick() {
   try {
-    const before = focusService.get().phase;
     const finished = await focusService.tick();
     if (finished) {
+      const logged = focusService.get().logged;
       new Notification({
-        title: finished.phase === 'focus' ? 'Focus finished' : 'Break over',
-        body: finished.phase === 'focus' ? `${finished.taskName} stopped and logged.` : 'Start a task when ready.',
+        title: finished.phase === 'focus' ? `${finished.taskName}: time is up` : 'Break over',
+        body: finished.phase === 'focus'
+          ? (logged?.status === 'failed' ? 'The calendar event could not be saved.' : `${logged?.minutes ?? ''} min logged to your calendar.`)
+          : 'Start a task when ready.',
         silent: !focusService.get().sound
       }).show();
     }
-    if (focusService.get().phase !== before) notifyAllWindows('data-changed');
-    updateTrayTitle();
+    updateTray();
   } catch (error) {
     console.error('Focus tick failed:', error);
   }
@@ -348,20 +387,6 @@ function startFocusClock() {
   focusInterval = setInterval(focusTick, 1000);
   powerMonitor.on('resume', focusTick);
   focusTick();
-}
-
-async function focusAction(action: FocusAction, seconds?: number) {
-  await focusService.act(action, seconds);
-  notifyAllWindows('data-changed');
-  updateTrayTitle();
-}
-
-async function toggleTimer(name: string) {
-  const result = await timerService.startStopTimer(name);
-  if (result.action === 'started') focusService.taskStarted(name);
-  notifyAllWindows('data-changed');
-  focusTick();
-  return result;
 }
 
 // Storage file watcher setup - watches timer storage for MCP changes
@@ -470,44 +495,27 @@ function createTray(): void {
 
   // Right-click context menu with timer controls and quit option
   tray.on('right-click', () => {
-    const timers = timerService.getAllTimers();
-    const activeTimers = timerService.getActiveTimers();
-    
     const menuItems: Electron.MenuItemConstructorOptions[] = [];
-    
-    // Add timer menu items
-    if (timers.length > 0) {
-      timers.forEach((timer) => {
-        const isActive = timer.name in activeTimers;
-        menuItems.push({
-          label: `${isActive ? '⏸️ Stop' : '▶️ Start'} ${timer.name}`,
-          click: async () => {
-            try {
-              await toggleTimer(timer.name);
-            } catch (error) {
-              console.error('Error starting/stopping timer:', error);
-            }
-          }
-        });
-      });
+    const focus = focusService.get();
+    const current = focusService.current();
+    const act = (action: FocusAction, seconds?: number) => () => { focusService.act(action, seconds).catch(console.error); };
+
+    if (focus.phase === 'break') {
+      menuItems.push({ label: 'End break', click: act('stop') }, { type: 'separator' });
+    } else if (current || focus.pausedRemainingSec !== null) {
+      if (current) menuItems.push({ label: `Stop and log ${current.name}`, click: act('stop') });
+      if (focus.endsAt !== null) menuItems.push({ label: 'Pause', click: act('pause') });
+      else if (focus.pausedRemainingSec !== null) menuItems.push({ label: `Resume ${focus.taskName}`, click: act('resume') });
+      else menuItems.push({ label: 'Stop after', submenu: focus.focusPresets.map(sec => ({ label: presetLabel(sec), click: act('limit', sec) })) });
       menuItems.push({ type: 'separator' });
     }
-    
-    const focus = focusService.get();
-    if (focus.endsAt !== null || focus.pausedRemainingSec !== null) {
-      const label = focus.phase === 'break' ? 'break' : 'focus';
-      menuItems.push(
-        focus.endsAt !== null
-          ? { label: `Pause ${label} (${formatClock(Math.ceil((focus.endsAt - Date.now()) / 1000))} left)`, click: () => focusAction('pause') }
-          : { label: `Resume ${label}`, click: () => focusAction('resume') },
-        { label: `Stop ${label}`, click: () => focusAction('stop') },
-        { type: 'separator' }
-      );
-    }
+    const others = timerService.getAllTimers().filter(timer => timer.name !== current?.name);
+    others.forEach(timer => menuItems.push({ label: `Start ${timer.name}`, click: () => { focusService.start(timer.name).catch(console.error); } }));
+    if (others.length) menuItems.push({ type: 'separator' });
 
     // Add settings option
     menuItems.push({
-      label: '⚙️ Settings',
+      label: 'Settings',
       click: () => {
         createSettingsWindow();
         // Hide the main window when settings opens
@@ -544,7 +552,7 @@ function createMainWindow(trayBounds?: Electron.Rectangle): void {
 
   mainWindow = new BrowserWindow({
     width: 300,
-    height: 360,
+    height: 420,
     resizable: false,
     alwaysOnTop: true,
     frame: false,
@@ -810,8 +818,8 @@ ipcMain.handle('start-auth', async (event) => {
             'http' // callback URL scheme (just the scheme, not the full URL)
           );
 
-          console.log('ASWebAuthenticationSession completed with callback:', callbackUrl);
-          completeAuthFlow({ restore: true });
+          console.log('ASWebAuthenticationSession completed');
+          showMainWindow(); // stays up (authFlowActive) until the token exchange reports back
 
           // The callback URL will be handled by the loopback server
           // Let it complete naturally - the server is already listening
@@ -846,7 +854,7 @@ ipcMain.handle('start-auth', async (event) => {
         const openResult = await openUrlInBrowser(result.authUrl);
 
         if (openResult.success) {
-          completeAuthFlow({ restore: true });
+          authFlowActive = true;
           // Browser opened successfully
           return { success: true };
         } else {
@@ -1024,17 +1032,17 @@ ipcMain.handle('delete-timer', async (event, name: string) => {
 });
 
 ipcMain.handle('start-stop-timer', async (event, name: string) => {
-  return toggleTimer(name);
+  return name in timerService.getActiveTimers() ? focusService.act('stop') : focusService.start(name);
 });
 
-ipcMain.handle('get-focus', () => focusService.get());
+ipcMain.handle('get-focus', () => ({ ...focusService.get(), current: focusService.current() }));
 
-ipcMain.handle('focus-action', (event, action: FocusAction, seconds?: number) => focusAction(action, seconds));
+ipcMain.handle('is-connected', () => googleCalendarService.isAuthenticated());
+
+ipcMain.handle('focus-action', (event, action: FocusAction, seconds?: number) => focusService.act(action, seconds));
 
 ipcMain.handle('save-focus-settings', (event, input: FocusSettingsInput) => {
-  const saved = focusService.saveSettings(input);
-  if (saved) notifyAllWindows('data-changed');
-  return saved;
+  return focusService.saveSettings(input);
 });
 
 ipcMain.handle('open-settings', () => {
@@ -1124,8 +1132,10 @@ ipcMain.handle('set-dock-icon-visible', (event, visible: boolean) => {
       app.dock.show();
     } else {
       app.dock.hide();
+      settingsWindow?.show(); // hiding the Dock icon also hides the app's windows
     }
-    return app.dock.isVisible();
+    prefs.set('showDock', visible);
+    return visible;
   } catch {
     return false;
   }
@@ -1289,7 +1299,9 @@ app.whenReady().then(async () => {
             app.dock.setIcon(iconImage);
           }
         }
-        app.dock.show();
+        prefs = new SimpleStore({ name: 'dingo-track-prefs' });
+        if (prefs.get('showDock', false)) app.dock.show();
+        else app.dock.hide();
       } catch (e) {
         console.warn('Failed to set/show Dock icon:', e);
       }
@@ -1366,6 +1378,8 @@ app.whenReady().then(async () => {
 
     createTray();
     startFocusClock();
+    // Nothing to see in the menu bar yet: open under the icon so a new user finds it.
+    if (!googleCalendarService.isAuthenticated()) setTimeout(() => showMainWindow(), 500);
   } catch (error) {
     console.error('Failed to initialize app:', error);
     const errorMessage = error instanceof Error ? error.message : String(error);
