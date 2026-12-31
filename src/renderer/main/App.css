@@ -359,6 +359,58 @@
   border-color: var(--blue-color);
 }
 
+/* Focus strip */
+.focus-strip {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.focus-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--secondary-text-color);
+}
+
+.focus-clock {
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-clock.paused {
+  color: var(--secondary-text-color);
+}
+
+.focus-chip {
+  background: none;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-color);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+}
+
+.focus-chip:hover {
+  background: var(--hover-color);
+}
+
+.focus-chip.selected {
+  border-color: var(--blue-color);
+  background: var(--blue-color);
+  color: white;
+}
+
 /* Light mode variables */
 :root {
   --bg-color: rgba(255, 255, 255, 0.95);

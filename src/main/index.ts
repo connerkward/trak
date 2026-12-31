@@ -1,11 +1,14 @@
 import * as electron from 'electron';
 import type { Tray as TrayType, BrowserWindow as BrowserWindowType } from 'electron';
-const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, shell, nativeImage, screen, clipboard } = electron;
+const { app, BrowserWindow, Tray, Menu, ipcMain, Notification, powerMonitor, dialog, shell, nativeImage, screen, clipboard } = electron;
 import * as fs from 'fs';
 import * as path from 'path';
 import { exec } from 'child_process';
 import { GoogleCalendarServiceSimple } from './services/GoogleCalendarService';
 import { TimerService } from './services/timerService';
+import { FocusService, formatClock } from './services/focusService';
+import { SimpleStore } from './services/StorageService';
+import type { FocusAction, FocusSettingsInput } from '../shared/types';
 import { serviceContainer, SERVICE_TOKENS } from './utils/ServiceContainer';
 import { bootstrapServices, initializeUserContext, setupOAuthEventListeners, cleanupServices } from './bootstrap';
 
@@ -65,6 +68,9 @@ let authFlowActive = false;
 // Services - now managed by DI container
 let googleCalendarService: GoogleCalendarServiceSimple;
 let timerService: TimerService;
+let focusService: FocusService;
+let focusInterval: NodeJS.Timeout | null = null;
+let trayTitle = '';
 
 // Storage file watcher for MCP changes
 let storageWatcher: fs.FSWatcher | null = null;
@@ -235,6 +241,8 @@ async function initializeServices() {
     googleCalendarService = serviceContainer.get<GoogleCalendarServiceSimple>(SERVICE_TOKENS.GoogleCalendarService);
     timerService = serviceContainer.get<TimerService>(SERVICE_TOKENS.TimerService);
     
+    focusService = new FocusService(new SimpleStore({ name: 'dingo-track-focus' }), timerService);
+
     // Set up auth success callback to notify all windows
     googleCalendarService.setAuthSuccessCallback(() => {
       console.log('🔐 Auth success callback triggered - setting timer service user and notifying all windows');
@@ -305,6 +313,55 @@ async function initializeServices() {
     app.quit();
     process.exit(1);
   }
+}
+
+function updateTrayTitle() {
+  if (!tray || tray.isDestroyed()) return;
+  const title = focusService.title();
+  const text = title ? ` ${title}` : '';
+  if (text === trayTitle) return;
+  trayTitle = text;
+  tray.setTitle(text, { fontType: 'monospacedDigit' });
+}
+
+// Once a second (the clock's resolution): finish countdowns and redraw the menu bar.
+// It reads state, so it covers starts and stops from the popover, menu and MCP alike.
+async function focusTick() {
+  try {
+    const before = focusService.get().phase;
+    const finished = await focusService.tick();
+    if (finished) {
+      new Notification({
+        title: finished.phase === 'focus' ? 'Focus finished' : 'Break over',
+        body: finished.phase === 'focus' ? `${finished.taskName} stopped and logged.` : 'Start a task when ready.',
+        silent: !focusService.get().sound
+      }).show();
+    }
+    if (focusService.get().phase !== before) notifyAllWindows('data-changed');
+    updateTrayTitle();
+  } catch (error) {
+    console.error('Focus tick failed:', error);
+  }
+}
+
+function startFocusClock() {
+  focusInterval = setInterval(focusTick, 1000);
+  powerMonitor.on('resume', focusTick);
+  focusTick();
+}
+
+async function focusAction(action: FocusAction, seconds?: number) {
+  await focusService.act(action, seconds);
+  notifyAllWindows('data-changed');
+  updateTrayTitle();
+}
+
+async function toggleTimer(name: string) {
+  const result = await timerService.startStopTimer(name);
+  if (result.action === 'started') focusService.taskStarted(name);
+  notifyAllWindows('data-changed');
+  focusTick();
+  return result;
 }
 
 // Storage file watcher setup - watches timer storage for MCP changes
@@ -426,9 +483,7 @@ function createTray(): void {
           label: `${isActive ? '⏸️ Stop' : '▶️ Start'} ${timer.name}`,
           click: async () => {
             try {
-              await timerService.startStopTimer(timer.name);
-              // Notify all windows of data change
-              notifyAllWindows('data-changed');
+              await toggleTimer(timer.name);
             } catch (error) {
               console.error('Error starting/stopping timer:', error);
             }
@@ -438,6 +493,18 @@ function createTray(): void {
       menuItems.push({ type: 'separator' });
     }
     
+    const focus = focusService.get();
+    if (focus.endsAt !== null || focus.pausedRemainingSec !== null) {
+      const label = focus.phase === 'break' ? 'break' : 'focus';
+      menuItems.push(
+        focus.endsAt !== null
+          ? { label: `Pause ${label} (${formatClock(Math.ceil((focus.endsAt - Date.now()) / 1000))} left)`, click: () => focusAction('pause') }
+          : { label: `Resume ${label}`, click: () => focusAction('resume') },
+        { label: `Stop ${label}`, click: () => focusAction('stop') },
+        { type: 'separator' }
+      );
+    }
+
     // Add settings option
     menuItems.push({
       label: '⚙️ Settings',
@@ -957,7 +1024,17 @@ ipcMain.handle('delete-timer', async (event, name: string) => {
 });
 
 ipcMain.handle('start-stop-timer', async (event, name: string) => {
-  return timerService.startStopTimer(name);
+  return toggleTimer(name);
+});
+
+ipcMain.handle('get-focus', () => focusService.get());
+
+ipcMain.handle('focus-action', (event, action: FocusAction, seconds?: number) => focusAction(action, seconds));
+
+ipcMain.handle('save-focus-settings', (event, input: FocusSettingsInput) => {
+  const saved = focusService.saveSettings(input);
+  if (saved) notifyAllWindows('data-changed');
+  return saved;
 });
 
 ipcMain.handle('open-settings', () => {
@@ -1288,6 +1365,7 @@ app.whenReady().then(async () => {
     updateMenu();
 
     createTray();
+    startFocusClock();
   } catch (error) {
     console.error('Failed to initialize app:', error);
     const errorMessage = error instanceof Error ? error.message : String(error);
@@ -1334,6 +1412,11 @@ app.on('before-quit', () => {
   if (mcpPollInterval) {
     clearInterval(mcpPollInterval);
     mcpPollInterval = null;
+  }
+
+  if (focusInterval) {
+    clearInterval(focusInterval);
+    focusInterval = null;
   }
 
   // Clean up tray

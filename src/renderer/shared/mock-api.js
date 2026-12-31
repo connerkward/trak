@@ -1,5 +1,15 @@
 // Mock API for development preview
+window.mockFocus = {
+  phase: 'idle', taskName: null, durationSec: 0, endsAt: null, pausedRemainingSec: null,
+  selectedSec: 0, focusPresets: [1500, 3000, 5400], breakPresets: [300, 900], sound: true
+};
 window.api = {
+  getFocus: () => Promise.resolve(window.mockFocus),
+  focusAction: (action, seconds) => {
+    if (action === 'select') window.mockFocus = { ...window.mockFocus, selectedSec: seconds };
+    return Promise.resolve();
+  },
+  saveFocusSettings: () => Promise.resolve(true),
   // Mock calendar data
   getCalendars: () => Promise.resolve([
     { id: 'primary', name: 'Personal Calendar', primary: true, accessRole: 'owner' },

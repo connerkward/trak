@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
-import type { Calendar, Timer } from '../shared/types';
+import type { Calendar, FocusAction, FocusSettingsInput, FocusView, Timer } from '../shared/types';
 
 export interface ElectronAPI {
   // Calendar methods
@@ -24,6 +24,11 @@ export interface ElectronAPI {
   deleteTimer: (name: string) => Promise<boolean>;
   startStopTimer: (name: string) => Promise<{ action: 'started' | 'stopped'; startTime?: Date; duration?: number }>;
   
+  // Focus methods
+  getFocus: () => Promise<FocusView>;
+  focusAction: (action: FocusAction, seconds?: number) => Promise<void>;
+  saveFocusSettings: (input: FocusSettingsInput) => Promise<boolean>;
+
   // Window methods
   openSettings: () => Promise<void>;
   hideMainWindow: () => Promise<void>;
@@ -62,6 +67,11 @@ const electronAPI: ElectronAPI = {
   deleteTimer: (name: string) => ipcRenderer.invoke('delete-timer', name),
   startStopTimer: (name: string) => ipcRenderer.invoke('start-stop-timer', name),
   
+  // Focus methods
+  getFocus: () => ipcRenderer.invoke('get-focus'),
+  focusAction: (action: FocusAction, seconds?: number) => ipcRenderer.invoke('focus-action', action, seconds),
+  saveFocusSettings: (input: FocusSettingsInput) => ipcRenderer.invoke('save-focus-settings', input),
+
   // Window methods
   openSettings: () => ipcRenderer.invoke('open-settings'),
   hideMainWindow: () => ipcRenderer.invoke('hide-main-window'),

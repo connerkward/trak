@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Timer, Calendar } from '../../shared/types';
+import FocusStrip from './FocusStrip';
 import './App.css';
 
 // Live timer component that updates every second
@@ -349,6 +350,7 @@ const App: React.FC = () => {
 
   return (
     <div className="app">
+      {isAuthenticated && <FocusStrip />}
       <div className="task-list-container" ref={taskListRef}>
         {!isAuthenticated ? (
           <div className="empty-state">

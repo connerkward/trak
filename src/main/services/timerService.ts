@@ -212,13 +212,18 @@ export class TimerService {
     }
   }
 
-  private async stopTimer(name: string): Promise<number> {
+  /** Stop a running task as of a given moment (a focus countdown that ran out). */
+  async stopAt(name: string, endTime: Date): Promise<void> {
+    if (this.activeTimers.has(name)) await this.stopTimer(name, endTime);
+  }
+
+  private async stopTimer(name: string, stoppedAt: Date = new Date()): Promise<number> {
     const activeTimer = this.activeTimers.get(name);
     if (!activeTimer) {
       throw new Error('Timer is not active');
     }
 
-    let endTime = new Date();
+    let endTime = stoppedAt;
     const durationMs = endTime.getTime() - activeTimer.startTime.getTime();
     let duration = Math.round(durationMs / 1000 / 60); // duration in minutes
     

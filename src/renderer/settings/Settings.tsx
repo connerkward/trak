@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Timer, Calendar } from '../../shared/types';
+import FocusSection from './FocusSection';
 import './Settings.css';
 
 interface FormData {
@@ -579,6 +580,8 @@ const Settings: React.FC = () => {
           <div className={`toggle-switch ${dockIconVisible ? 'active' : ''}`} onClick={(e) => handleToggleDockIcon({ target: { checked: !dockIconVisible } } as any)} />
         </div>
       </div>
+
+      <FocusSection />
 
       <div ref={quitRef} className="section" id="quit">
         <h2>Quit</h2>
